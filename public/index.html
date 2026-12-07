@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solana LP Planner — Raydium vs Orca vs Meteora, fees vs impermanent loss</title>
+<meta name="description" content="Compare the same Solana pair across Raydium, Orca and Meteora with live CoinGecko data: fee income vs impermanent loss, spoof filtering, auditable risk scores and an OHLCV backtest.">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Solana LP Planner</h1>
+    <p class="sub">Same pair, three venues. Which pool actually pays you after impermanent loss — and which pools should you never touch?</p>
+  </div>
+  <div class="source" id="source">Loading live CoinGecko data…</div>
+</header>
+
+<section class="controls card">
+  <div class="row">
+    <label>Pair search
+      <span class="search"><input id="q" value="SOL USDC" aria-label="Pair search"><button id="go">Compare</button></span>
+    </label>
+    <div class="presets" id="presets"></div>
+  </div>
+  <div class="grid">
+    <label>Deposit (USD)<input id="deposit" type="number" value="1000" min="10" step="50"></label>
+    <label>Horizon (days)<input id="days" type="number" value="30" min="1" max="365"></label>
+    <label>Range ±% <span class="hint">(concentrated)</span><input id="range" type="number" value="20" min="1" max="95"></label>
+    <label class="check"><input id="fullRange" type="checkbox"> Full range (classic AMM)</label>
+    <label>Fee tier override % <span class="hint">(blank = pool name / venue assumption)</span><input id="feeTier" type="number" placeholder="auto" min="0.001" max="10" step="0.01"></label>
+    <label>Time in range %<input id="inRange" type="number" value="80" min="0" max="100"></label>
+  </div>
+  <p class="assumptions" id="assumptions"></p>
+</section>
+
+<div id="status" role="status"></div>
+
+<section id="verdict" class="card verdict" hidden></section>
+
+<section>
+  <h2>Head-to-head: best pool per venue</h2>
+  <div id="cards" class="cards"></div>
+</section>
+
+<section class="card">
+  <h2>Scenario: net vs holding, by price move</h2>
+  <p class="hint">Fees (green) minus impermanent loss, for the selected pool. The break-even move is where fees stop covering IL. Click a venue card to select it.</p>
+  <canvas id="chart" width="960" height="340" aria-label="Scenario chart"></canvas>
+  <div id="scenarioTable"></div>
+</section>
+
+<section class="card">
+  <h2>7-day backtest (CoinGecko OHLCV)</h2>
+  <p class="hint">Enter at the first 4h candle close, range centred there, fees only on candles closing in range. Reserve and fee tier held at today's values — an approximation, labelled as such.</p>
+  <button id="backtestBtn">Run backtest for selected pool</button>
+  <div id="backtestOut"></div>
+</section>
+
+<section class="card">
+  <h2>All qualifying pools</h2>
+  <div id="allPools" class="tableWrap"></div>
+</section>
+
+<section class="card danger">
+  <h2>Filtered out — not recommended</h2>
+  <p class="hint">Spoof suspects (same symbol, wrong mint; look-alike symbols), dust reserves and broken data are removed before ranking. This is the list a raw APR leaderboard would have shown you.</p>
+  <div id="filtered" class="tableWrap"></div>
+</section>
+
+<footer>
+  <p>Data: <span id="attribution">CoinGecko API / GeckoTerminal</span>. DEX ids verified live against CoinGecko's Solana DEX list.
+  Estimates only — volume, fees and price will change; concentrated-liquidity fee share is estimated conservatively from total reserve because active in-range liquidity is not in the public API. Not financial advice. Verify the pool address on-chain before depositing.</p>
+</footer>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
