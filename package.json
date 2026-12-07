@@ -1,0 +1,12 @@
+{
+  "name": "solana-lp-planner",
+  "version": "1.0.0",
+  "description": "Compare the same Solana pair across Raydium, Orca and Meteora: fee income vs impermanent loss with live CoinGecko data, spoof filtering and auditable risk scores.",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "license": "MIT"
+}
