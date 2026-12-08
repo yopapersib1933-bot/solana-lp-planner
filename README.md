@@ -11,6 +11,14 @@ assumption on the table.
 
 Built for the CoinGecko Long Tail hackathon on Superteam Earn (Trading & Financial Markets track).
 
+## Live demo
+
+**https://yopapersib1933-bot.github.io/solana-lp-planner/** — static build in
+[`docs/`](docs/) (GitHub Pages). It calls the public GeckoTerminal API by
+CoinGecko directly from the browser, so no API key is exposed; the same
+`lib.mjs` spoof filtering, risk scoring and fee/IL maths run client-side.
+SOL/USDC loads live by default.
+
 ## What it does
 
 - **Head-to-head comparison** — deepest qualifying pool per venue (Raydium AMM/CLMM,

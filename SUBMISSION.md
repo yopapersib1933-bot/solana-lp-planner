@@ -30,4 +30,4 @@ which venue pays you most after impermanent loss, and what could make that estim
 without a key it falls back to the public GeckoTerminal API so judges can run it
 end-to-end from the README with zero installs (Node 18+, zero dependencies).
 
-**Links to fill before submitting:** GitHub repo URL · demo video URL · live demo URL (if deployed)
+**Links:** GitHub https://github.com/yopapersib1933-bot/solana-lp-planner · demo video https://github.com/yopapersib1933-bot/solana-lp-planner/blob/main/assets/demo-video.mp4 · live demo https://yopapersib1933-bot.github.io/solana-lp-planner/
