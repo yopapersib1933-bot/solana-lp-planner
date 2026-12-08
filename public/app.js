@@ -1,10 +1,67 @@
-import { feeEstimate, scenario, backtest, DEFAULT_FEE_TIER_PCT } from "/lib.mjs";
+import { feeEstimate, scenario, backtest, DEFAULT_FEE_TIER_PCT, DEX_FAMILIES, normalizePool, canonicalMints, assessPool, matchesQuery } from "./lib.mjs";
 
 const $ = (id) => document.getElementById(id);
 const fmt$ = (v) => v == null || !Number.isFinite(v) ? "—"
   : (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: Math.abs(v) < 10 ? 2 : 0 });
 const fmtPct = (v, d = 1) => v == null || !Number.isFinite(v) ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(d)}%`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+
+// Static-hosting fallback (e.g. GitHub Pages): no server, no API key.
+// Calls the public GeckoTerminal API by CoinGecko directly from the browser
+// (CORS-enabled) and runs the same lib.mjs filtering/ranking as server.mjs.
+const GT = "https://api.geckoterminal.com/api/v2";
+async function gtJson(path) {
+  const r = await fetch(GT + path, { headers: { accept: "application/json" } });
+  if (!r.ok) throw new Error(`GeckoTerminal ${r.status}`);
+  return r.json();
+}
+async function compareDirect(query) {
+  const q = encodeURIComponent(query);
+  const [search, dexData] = await Promise.all([
+    gtJson(`/search/pools?query=${q}&network=solana&include=base_token,quote_token,dex&page=1`),
+    gtJson(`/networks/solana/dexes?page=1`).catch(() => null),
+  ]);
+  const live = new Map((dexData?.data || []).map((x) => [x.id, x.attributes?.name]));
+  const verifiedDexes = Object.keys(DEX_FAMILIES).map((id) => ({ id, name: live.get(id) || null, verified: live.has(id) }));
+  const included = Object.fromEntries((search.included || []).map((i) => [i.id, i]));
+  const pools = (search.data || []).map((r) => normalizePool(r, included));
+  const familyPools = pools.filter((p) => p.family);
+  const exact = familyPools.filter((p) => matchesQuery(p, query));
+  const candidates = exact.length ? exact : familyPools;
+  const canonical = canonicalMints(candidates);
+  const assessed = candidates.map((p) => assessPool(p, canonical));
+  const recommended = assessed.filter((p) => !p.excluded)
+    .sort((a, b) => a.riskScore - b.riskScore || (b.reserveUsd || 0) - (a.reserveUsd || 0));
+  const filtered = assessed.filter((p) => p.excluded);
+  const bestByFamily = {};
+  for (const p of recommended) {
+    if (!bestByFamily[p.family] || (p.reserveUsd || 0) > (bestByFamily[p.family].reserveUsd || 0)) bestByFamily[p.family] = p;
+  }
+  return { query, matchMode: exact.length ? "exact-pair" : "fuzzy-fallback",
+    source: "GeckoTerminal public API by CoinGecko (static live demo, no key)",
+    fetchedAt: new Date().toISOString(), verifiedDexes, canonicalMints: canonical,
+    bestByFamily, recommended, filtered, otherDexCount: pools.length - familyPools.length };
+}
+async function fetchCompare(query) {
+  try {
+    const r = await fetch(`api/compare?q=${encodeURIComponent(query)}`);
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    return j;
+  } catch { return compareDirect(query); }
+}
+async function fetchOhlcv(pool) {
+  try {
+    const r = await fetch(`api/ohlcv?pool=${encodeURIComponent(pool)}`);
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    return j;
+  } catch {
+    const d = await gtJson(`/networks/solana/pools/${pool}/ohlcv/hour?aggregate=4&limit=42&currency=usd&token=base`);
+    return { pool, candles: d?.data?.attributes?.ohlcv_list || [] };
+  }
+}
 
 let data = null;
 let selectedAddress = null;
@@ -144,9 +201,7 @@ $("backtestBtn").addEventListener("click", async () => {
   const pool = data.recommended.find((p) => p.address === selectedAddress);
   $("backtestOut").innerHTML = "<p class='hint'>Fetching OHLCV…</p>";
   try {
-    const r = await fetch(`/api/ohlcv?pool=${encodeURIComponent(selectedAddress)}`);
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || r.status);
+    const j = await fetchOhlcv(selectedAddress);
     const tier = feeTierFor(pool, inp);
     const bt = backtest({ candles: j.candles, depositUsd: inp.deposit, rangePct: inp.rangePct, feeTierPct: tier.pct, reserveUsd: pool.reserveUsd });
     if (!bt) throw new Error("not enough OHLCV candles for this pool");
@@ -164,9 +219,7 @@ $("backtestBtn").addEventListener("click", async () => {
 async function load() {
   $("status").textContent = "Fetching live pools from CoinGecko…";
   try {
-    const r = await fetch(`/api/compare?q=${encodeURIComponent($("q").value.trim() || "SOL USDC")}`);
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || r.status);
+    const j = await fetchCompare($("q").value.trim() || "SOL USDC");
     data = j; selectedAddress = null;
     const verified = j.verifiedDexes.filter((d) => d.verified).map((d) => d.id).join(", ");
     $("source").textContent = `${j.source} · fetched ${new Date(j.fetchedAt).toLocaleTimeString()} · DEX ids verified live: ${verified || "check failed"}`;
@@ -174,7 +227,7 @@ async function load() {
     $("status").textContent = j.recommended.length ? "" : "No qualifying pool found — see filtered list for why.";
     render();
   } catch (e) {
-    $("status").textContent = `Could not load live data: ${e.message}. Check the server/API key and retry.`;
+    $("status").textContent = `Could not load live data: ${e.message}. Check your connection and retry.`;
   }
 }
 $("go").addEventListener("click", load);
